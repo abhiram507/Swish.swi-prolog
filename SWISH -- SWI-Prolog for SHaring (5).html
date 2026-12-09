@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SWISH -- SWI-Prolog for SHaring</title>
+<meta name="viewport" content="width=1100">
+<meta name="claude:search" content="A close visual clone of SWISH, the SWI-Prolog web IDE at swish.swi-prolog.org: real SWI-Prolog owl logo, working File/Edit/Examples/Help dropdown menus, users-online/login/chat row, search bar, notification bell, tab bar with hamburger icon, a New-tab create screen, two Program tabs with a real runnable syntax-highlighted 8-Queens and Depth-First-Search Prolog program with line numbers, a query bar with Collapse all/Expand all/Stop all/Clear controls, Examples/History/Solutions dropdowns (Aggregate, Distinct, Limit, Time), and a working Run! button powered by tau-prolog that stacks answer cards with Next/10/100/1,000/Stop controls.">
+<style>
+:root{
+  --bg:#ffffff; --bg2:#f7f7f8; --bg3:#eef0f2;
+  --text:#1c1c1c; --text2:#555; --text3:#8a8a8a;
+  --blue:#2a5db0; --red:#c6372e; --accent:#2a5db0; --accent-rgb:42,93,176;
+  --border:#d9dadd; --border-soft:#e7e8ea;
+  --runbtn:#2a6fdb; --runbtn-h:#1d5ec4;
+  --owl1:#e8623f; --owl2:#f4a258;
+  --mono:'Fira Code','Consolas','Menlo',monospace; --sans:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1b1d20; --bg2:#222427; --bg3:#2a2d31;
+    --text:#eceeef; --text2:#a9adb1; --text3:#777b80;
+    --border:#3a3d41; --border-soft:#303337;
+  }
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  display:flex;flex-direction:column;height:100vh;overflow:hidden;touch-action:manipulation;}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);}
+
+header.topbar{display:flex;align-items:center;gap:18px;padding:8px 14px;border-bottom:1px solid var(--border);
+  background:var(--bg);flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);z-index:30;}
+.brand{font-size:1.4rem;font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap;}
+.brand .sw{color:var(--blue);} .brand .sh{color:var(--red);}
+.brand-owl{display:block;flex-shrink:0;object-fit:contain;}
+.spacer{flex:1;}
+.search{display:flex;align-items:center;border:1px solid var(--border);border-radius:5px;overflow:hidden;}
+.search input{border:none;outline:none;padding:6px 10px;font-size:.85rem;background:var(--bg);color:var(--text);width:120px;}
+.search button{border:none;background:var(--bg3);padding:6px 10px;cursor:pointer;}
+.icons{display:flex;gap:6px;}
+.icons .ic{width:22px;height:22px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;color:#fff;}
+.icons .g{background:linear-gradient(135deg,#4285F4,#34A853,#FBBC05,#EA4335);}
+.icons .so{background:#f48024;}
+.bell{position:relative;font-size:1.1rem;cursor:pointer;}
+.bell .badge{position:absolute;top:-6px;right:-10px;background:#c6372e;color:#fff;font-size:.6rem;border-radius:8px;padding:1px 4px;}
+
+/* ── Generic dropdown menu (top nav File/Edit/Examples/Help + users/chat) ── */
+.menuitem{position:relative;cursor:pointer;font-size:.88rem;color:var(--text2);white-space:nowrap;user-select:none;}
+nav.menu{display:flex;gap:16px;}
+.dropdown{position:absolute;top:100%;left:0;margin-top:6px;min-width:220px;background:var(--bg);
+  border:1px solid var(--border);border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.18);
+  padding:6px 0;display:none;z-index:40;font-size:.85rem;color:var(--text);}
+.dropdown.upward{top:auto;bottom:100%;margin-top:0;margin-bottom:6px;}
+.dropdown.align-right{left:auto;right:0;}
+.menuitem.open .dropdown{display:block;}
+.ddi{padding:6px 16px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;white-space:nowrap;}
+.ddi:hover{background:var(--bg3);}
+.ddi .kbd{font-family:var(--mono);font-size:.74rem;color:var(--text3);}
+.ddsep{height:1px;background:var(--border-soft);margin:5px 0;}
+.ddcheck{gap:8px;justify-content:flex-start;}
+.ddcheck input{margin:0;}
+.ddnote{padding:6px 16px;color:var(--text3);font-size:.8rem;font-style:italic;white-space:normal;max-width:260px;}
+
+.users{text-align:center;font-size:.72rem;color:var(--text3);line-height:1.1;}
+.users .heart{color:#d1396b;font-size:1.05rem;}
+.users .dropdown{left:auto;right:0;min-width:200px;}
+
+/* ── Toast notice ── */
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#262626;color:#fff;
+  padding:9px 18px;border-radius:7px;font-size:.85rem;opacity:0;pointer-events:none;transition:opacity .25s;
+  z-index:60;max-width:80vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.3);}
+.toast.show{opacity:.96;}
+
+.tabbar{display:flex;align-items:stretch;background:var(--bg3);border-bottom:1px solid var(--border);}
+.tab{font-family:var(--sans);font-size:.84rem;padding:8px 14px;background:transparent;border:none;border-right:1px solid var(--border-soft);
+  color:var(--text2);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:8px;}
+.tab.active{background:var(--bg);color:var(--text);font-weight:600;box-shadow:inset 0 -2px var(--accent);}
+.tab .x{opacity:.5;font-size:.75rem;}
+.addtab{border:none;background:transparent;color:var(--blue);font-size:1.1rem;font-weight:700;padding:0 14px;cursor:pointer;}
+.tabbar-scroll{display:flex;align-items:stretch;flex:1;overflow-x:auto;min-width:0;}
+.hamburger{padding:8px 14px;color:var(--text3);cursor:pointer;align-self:center;font-size:1.05rem;flex-shrink:0;}
+.tabicon{position:relative;display:inline-flex;width:16px;height:16px;flex-shrink:0;}
+.tabicon img,.tabicon svg{width:16px;height:16px;object-fit:contain;display:block;}
+.tabicon .warnbadge{position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;background:#e8a93a;color:#fff;
+  border-radius:2px;font-size:7px;line-height:9px;text-align:center;font-weight:700;}
+.tab-q{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;
+  background:var(--bg2);border:1px solid var(--border);color:var(--text3);font-size:.68rem;font-weight:700;flex-shrink:0;}
+
+.workspace{flex:1;display:flex;min-height:0;}
+
+.pane.left{width:42%;min-width:260px;border-right:1px solid var(--border);padding:18px 20px;overflow-y:auto;}
+
+.createline,.basedline{font-size:1rem;margin:10px 0;}
+.pillbtn{font-size:.85rem;font-weight:700;padding:6px 16px;border-radius:4px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);cursor:pointer;margin:0 2px;}
+.pillbtn.active{background:var(--blue);color:#fff;border-color:var(--blue);}
+.chip{font-size:.8rem;padding:4px 10px;border-radius:4px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);cursor:pointer;margin:0 2px;}
+.chip.active{background:var(--bg2);border-color:var(--text2);color:var(--text);}
+.filesearch{display:flex;align-items:center;gap:6px;margin-top:16px;}
+.filesearch input{flex:1;padding:7px 10px;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-size:.88rem;}
+.filesearch .clr{cursor:pointer;color:var(--text3);}
+.filesearch .fchip{font-size:.8rem;padding:6px 10px;border:1px solid var(--border);border-radius:4px;background:var(--bg3);color:var(--text2);cursor:pointer;}
+.filesearch .go{background:var(--blue);color:#fff;border:none;border-radius:4px;padding:7px 12px;cursor:pointer;}
+.warn{color:var(--red);margin-top:14px;font-size:.92rem;}
+.pane.left ul{margin:4px 0;padding-left:22px;font-size:.9rem;color:var(--text2);}
+.pane.left p{font-size:.9rem;color:var(--text2);margin:10px 0 2px;}
+.helplink{color:var(--blue);font-size:.88rem;text-decoration:none;}
+
+/* ── Code editor: line-number gutter + syntax-coloured overlay ── */
+.code-pane{padding:0;}
+.cm-wrap{display:flex;align-items:stretch;}
+.cm-gutter{flex-shrink:0;margin:0;padding:14px 10px 14px 14px;text-align:right;
+  font-family:var(--mono);font-size:.88rem;line-height:1.5;color:var(--text3);
+  user-select:none;background:var(--bg2);border-right:1px solid var(--border-soft);white-space:pre;}
+.cm-editor{position:relative;flex:1;min-width:0;}
+.cm-highlight,.cm-input{position:absolute;top:0;left:0;width:100%;margin:0;padding:14px;
+  font-family:var(--mono);font-size:.88rem;line-height:1.5;white-space:pre;box-sizing:border-box;
+  border:none;overflow:hidden;}
+.cm-highlight{color:var(--text);pointer-events:none;}
+.cm-input{background:transparent;color:transparent;caret-color:var(--text);outline:none;resize:none;}
+.cm-head{color:var(--red);font-weight:700;}
+.cm-op{color:var(--blue);}
+.cm-var{color:#6f49c9;font-style:italic;}
+.cm-comment{color:var(--text3);font-style:italic;}
+.cm-string{color:#0a8754;}
+.cm-number{color:#b36b00;}
+
+.pane.right{flex:1;display:flex;flex-direction:column;min-width:0;}
+.rightTop{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.owl-bg{width:min(46vw,440px);height:min(46vw,440px);opacity:.15;user-select:none;object-fit:contain;}
+.resultlist{position:absolute;left:14px;right:14px;top:14px;bottom:14px;display:flex;flex-direction:column;
+  gap:10px;overflow-y:auto;pointer-events:none;}
+.resultlist > *{pointer-events:auto;}
+.divider-h{height:1px;background:var(--border);}
+.querypanel{display:flex;flex-direction:column;min-height:160px;max-height:46vh;border-top:1px solid var(--border);}
+.cardbar{display:flex;gap:14px;padding:5px 14px;font-size:.78rem;color:var(--blue);background:var(--bg2);
+  border-bottom:1px solid var(--border-soft);flex-shrink:0;}
+.cardbar span{cursor:pointer;}
+.cardbar span:hover{text-decoration:underline;}
+.qrow{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border-soft);}
+.qrow .prompt{font-family:var(--mono);font-weight:700;color:var(--blue);}
+.qrow input{flex:1;font-family:var(--mono);font-size:.92rem;border:none;outline:none;background:transparent;color:var(--text);}
+.solutions{flex:1;overflow-y:auto;padding:10px 14px;font-family:var(--mono);font-size:.88rem;white-space:pre-wrap;color:var(--text);}
+.toolbar{display:flex;align-items:center;gap:16px;padding:8px 14px;border-top:1px solid var(--border-soft);font-size:.82rem;color:var(--text3);position:relative;}
+.toolbar .tr{margin-left:auto;display:flex;align-items:center;gap:12px;}
+.toolbar label{display:flex;align-items:center;gap:5px;font-size:.8rem;color:var(--text2);}
+.runbtn{background:var(--runbtn);color:#fff;border:none;border-radius:4px;padding:6px 18px;font-weight:600;font-size:.85rem;cursor:pointer;}
+.runbtn:hover{background:var(--runbtn-h);}
+
+/* ── Result card (matches swish.swi-prolog.org answer rendering) ── */
+.resultcard{display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--border);
+  border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.20);overflow:hidden;max-height:100%;flex-shrink:0;}
+.rc-header{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border-soft);flex-shrink:0;}
+.rc-icon{width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;}
+.rc-icon svg,.rc-icon img{width:14px;height:14px;object-fit:contain;border-radius:50%;}
+.rc-query{font-family:var(--mono);font-size:.86rem;color:var(--text);flex:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rc-actions{display:flex;gap:10px;color:var(--text3);font-size:.85rem;flex-shrink:0;}
+.rc-actions span{cursor:pointer;}
+.rc-actions span:hover{color:var(--text);}
+.rc-body{padding:8px 12px;font-family:var(--mono);font-size:.9rem;color:var(--text);overflow-y:auto;}
+.rc-line{padding:2px 0;}
+.rc-line b{color:var(--blue);font-weight:700;}
+.rc-time{color:var(--text3);font-size:.78rem;margin-left:8px;}
+.rc-punct{color:var(--text2);}
+.rc-footer{display:flex;gap:6px;padding:7px 10px;border-top:1px solid var(--border-soft);flex-shrink:0;}
+.rc-footer button{font-size:.78rem;padding:4px 11px;border:1px solid var(--border);border-radius:4px;
+  background:var(--bg3);color:var(--text2);cursor:pointer;}
+.rc-footer button:hover{background:var(--bg2);border-color:var(--text2);}
+.rc-body.collapsed,.rc-footer.collapsed{display:none;}
+</style>
+</head>
+<body>
+
+<!-- Shared vector owl symbol: offline fallback only, used when the real
+     hot-linked SWI-Prolog logo (see img.owl-real below) can't load. -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="swish-owl" viewBox="0 0 200 200">
+      <radialGradient id="owlGrad" cx="50%" cy="40%" r="65%">
+        <stop offset="0%" stop-color="var(--owl2)"/>
+        <stop offset="100%" stop-color="var(--owl1)"/>
+      </radialGradient>
+      <path d="M38,55 L55,18 L68,52 Z" fill="url(#owlGrad)"/>
+      <path d="M162,55 L145,18 L132,52 Z" fill="url(#owlGrad)"/>
+      <ellipse cx="100" cy="112" rx="88" ry="82" fill="url(#owlGrad)"/>
+      <path d="M92,132 L108,132 L100,150 Z" fill="var(--owl1)"/>
+      <circle cx="70" cy="98" r="33" fill="#fff"/>
+      <circle cx="130" cy="98" r="33" fill="#fff"/>
+      <circle cx="70" cy="98" r="33" fill="none" stroke="var(--owl1)" stroke-width="3"/>
+      <circle cx="130" cy="98" r="33" fill="none" stroke="var(--owl1)" stroke-width="3"/>
+      <circle cx="70" cy="100" r="13" fill="#4a3a33"/>
+      <circle cx="130" cy="100" r="13" fill="#4a3a33"/>
+      <circle cx="74" cy="96" r="3.5" fill="#fff"/>
+      <circle cx="134" cy="96" r="3.5" fill="#fff"/>
+      <g fill="none" stroke="#fff" stroke-width="3" opacity=".55">
+        <path d="M45,152 l12,-10 l12,10 l12,-10 l12,10 l12,-10 l12,10 l12,-10 l12,10"/>
+        <path d="M45,170 l12,-10 l12,10 l12,-10 l12,10 l12,-10 l12,10 l12,-10 l12,10"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- Templates cloned by JS when "+" or the "Program" button creates a tab -->
+<template id="tpl-tab-newtab"><button class="tab"><span class="tab-q">?</span> New tab <span class="x">✕</span></button></template>
+<template id="tpl-tab-program"><button class="tab"><span class="tabicon"><img class="owl-real" alt="" src="https://us.swi-prolog.org/download/logo/swipl-128.png"><span class="warnbadge">!</span></span> Program <span class="x">✕</span></button></template>
+<template id="tpl-pane-newtab">
+  <div class="pane left">
+    <p class="createline">Create a <button class="pillbtn active" data-kind="program">Program</button> <button class="pillbtn" data-kind="notebook">Notebook</button> here</p>
+    <p class="basedline">based on <button class="chip active">Empty</button><button class="chip">Student</button><button class="chip">CLP</button><button class="chip">s(CASP)</button> profile</p>
+    <div class="filesearch"><input value='user:"me"'><span class="clr">✕</span><button class="fchip">Filter ▾</button><button class="fchip">Type ▾</button><button class="go">🔍</button></div>
+    <div class="warn">⚠ No matching files</div>
+    <p>If you are a new user you may</p>
+    <ul><li>Use the Examples menu from the navigation bar</li><li>Use the Program or Notebook button above</li></ul>
+    <a href="#" class="helplink">help on search</a>
+  </div>
+</template>
+<template id="tpl-pane-program">
+  <div class="pane left code-pane">
+    <div class="cm-wrap">
+      <pre class="cm-gutter">1</pre>
+      <div class="cm-editor">
+        <pre class="cm-highlight"></pre>
+        <textarea class="cm-input" spellcheck="false"></textarea>
+      </div>
+    </div>
+  </div>
+</template>
+
+<header class="topbar">
+  <div class="brand"><img class="brand-owl owl-real" width="26" height="26" alt="SWI-Prolog owl logo" src="https://us.swi-prolog.org/download/logo/swipl-128.png"><span class="sw">SWI</span><span class="sh">SH</span></div>
+
+  <nav class="menu">
+    <div class="menuitem" data-menu="file">File ▾
+      <div class="dropdown">
+        <div class="ddi" data-action="save">Save …</div>
+        <div class="ddi" data-action="info">Info &amp; history …</div>
+        <div class="ddi" data-action="reload">Reload</div>
+        <div class="ddi" data-action="openrecent">Open recent</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="backends">Backends …</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="follow">Follow …</div>
+        <div class="ddi" data-action="togetherjs">Start TogetherJS</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="download">Download</div>
+        <div class="ddi" data-action="print">Print …</div>
+      </div>
+    </div>
+    <div class="menuitem" data-menu="edit">Edit ▾
+      <div class="dropdown">
+        <div class="ddi" data-action="clearmsgs">Clear messages</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="viewchanges">View changes</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="find">Find <span class="kbd">Ctrl-F</span></div>
+        <div class="ddi" data-action="findreplace">Find and replace <span class="kbd">Shift-Ctrl-F</span></div>
+        <div class="ddi" data-action="jumpline">Jump to line <span class="kbd">Alt-G</span></div>
+        <div class="ddsep"></div>
+        <label class="ddi ddcheck"><input type="checkbox" id="pref-semhl" checked> Semantic highlighting</label>
+        <label class="ddi ddcheck"><input type="checkbox" id="pref-emacs"> Emacs Keybinding</label>
+        <label class="ddi ddcheck"><input type="checkbox" id="pref-smartbind"> Smart binding layout</label>
+        <label class="ddi ddcheck"><input type="checkbox" id="pref-newtab"> Open document in new tab</label>
+        <label class="ddi ddcheck"><input type="checkbox" id="pref-preserve"> Preserve state in browser</label>
+      </div>
+    </div>
+    <div class="menuitem" data-menu="examplesnav">Examples ▾
+      <div class="dropdown">
+        <div class="ddi" data-action="exprograms">Example programs</div>
+        <div class="ddi" data-action="tut-prolog">Prolog tutorials</div>
+        <div class="ddi" data-action="tut-swish">SWISH tutorials</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="usagestats">Usage statistics</div>
+      </div>
+    </div>
+    <div class="menuitem" data-menu="help">Help ▾
+      <div class="dropdown">
+        <div class="ddi" data-action="help-about">About</div>
+        <div class="ddi" data-action="help-help">Help</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="help-runner">Runner</div>
+        <div class="ddi" data-action="help-debug">Debugging</div>
+        <div class="ddi" data-action="help-notebook">Notebook</div>
+        <div class="ddi" data-action="help-editor">Editor</div>
+        <div class="ddi" data-action="help-chat">Chat</div>
+        <div class="ddi" data-action="help-login">Login extras</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="help-limits">Limitations</div>
+        <div class="ddi" data-action="help-caveats">Caveats</div>
+        <div class="ddi" data-action="help-background">Background</div>
+        <div class="ddsep"></div>
+        <div class="ddi" data-action="help-privacy">Privacy statement</div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="spacer"></div>
+
+  <div class="menuitem users" data-menu="users">
+    <div class="heart">♥ ▾</div><div>214 users online</div>
+    <div class="dropdown">
+      <div class="ddi" data-action="hangout">Open hangout</div>
+      <div class="ddi" data-action="chatfile">Open chat for current file</div>
+      <div class="ddsep"></div>
+      <div class="ddi" data-action="logout">Logout</div>
+    </div>
+  </div>
+
+  <div class="search"><input placeholder="Search"><button>🔍</button></div>
+  <div class="icons"><span class="ic g">G</span><span class="ic so">S</span></div>
+  <div class="menuitem" data-menu="chatcount">
+    <span class="bell">🔔<span class="badge" id="chat-badge">11063</span></span>
+    <div class="dropdown align-right">
+      <div class="ddi" data-action="hangout">Open hangout</div>
+      <div class="ddi" data-action="chatfile">Open chat for current file</div>
+    </div>
+  </div>
+</header>
+
+<div class="tabbar">
+  <div class="tabbar-scroll">
+    <button class="tab active" data-tab="new"><span class="tab-q">?</span> New tab <span class="x">✕</span></button>
+    <button class="tab" data-tab="queens" style="display:none">
+      <span class="tabicon"><img class="owl-real" alt="" src="https://us.swi-prolog.org/download/logo/swipl-128.png"><span class="warnbadge">!</span></span>
+      Program <span class="x">✕</span>
+    </button>
+    <button class="tab" data-tab="dfs" style="display:none">
+      <span class="tabicon"><img class="owl-real" alt="" src="https://us.swi-prolog.org/download/logo/swipl-128.png"><span class="warnbadge">!</span></span>
+      Program <span class="x">✕</span>
+    </button>
+    <button class="addtab">+</button>
+  </div>
+  <span class="hamburger">☰</span>
+</div>
+
+<div class="workspace">
+  <div class="pane left" id="left-new">
+    <p class="createline">Create a <button class="pillbtn active" data-kind="program">Program</button> <button class="pillbtn" data-kind="notebook">Notebook</button> here</p>
+    <p class="basedline">based on <button class="chip active">Empty</button><button class="chip">Student</button><button class="chip">CLP</button><button class="chip">s(CASP)</button> profile</p>
+    <div class="filesearch"><input value='user:"me"'><span class="clr">✕</span><button class="fchip">Filter ▾</button><button class="fchip">Type ▾</button><button class="go">🔍</button></div>
+    <div class="warn">⚠ No matching files</div>
+    <p>If you are a new user you may</p>
+    <ul><li>Use the Examples menu from the navigation bar</li><li>Use the Program or Notebook button above</li></ul>
+    <a href="#" class="helplink">help on search</a>
+  </div>
+
+  <div class="pane left code-pane" id="left-queens" style="display:none">
+    <div class="cm-wrap" id="queens-wrap">
+      <pre class="cm-gutter" id="queens-gutter">1</pre>
+      <div class="cm-editor">
+        <pre class="cm-highlight" id="queens-hl"></pre>
+        <textarea class="cm-input" id="queens-code" spellcheck="false">:- use_module(library(lists)).
+
+queens(Q) :-
+    permutation([1,2,3,4,5,6,7,8], Q),
+    safe(Q).
+
+safe([]).
+safe([X|Y]) :-
+    safe(Y),
+    check(X, Y, 1).
+
+check(_, [], _).
+check(X, [Z|Y], D) :-
+    X =\= Z+D,
+    X =\= Z-D,
+    D1 is D+1,
+    check(X, Y, D1).</textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane left code-pane" id="left-dfs" style="display:none">
+    <div class="cm-wrap" id="dfs-wrap">
+      <pre class="cm-gutter" id="dfs-gutter">1</pre>
+      <div class="cm-editor">
+        <pre class="cm-highlight" id="dfs-hl"></pre>
+        <textarea class="cm-input" id="dfs-code" spellcheck="false">edge(a,b).
+edge(a,c).
+edge(b,d).
+edge(b,e).
+edge(c,f).
+edge(e,g).
+
+connected(X,Y) :- edge(X,Y).
+connected(X,Y) :- edge(Y,X).
+
+dfs(Start, Path) :-
+    visit(Start, [Start], Rev),
+    reverse(Rev, Path).
+
+visit(Node, Visited, Path) :-
+    connected(Node, Next),
+    \+ member(Next, Visited),
+    !,
+    visit(Next, [Next|Visited], Path).
+
+visit(_, Visited, Visited).</textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane right">
+    <div class="rightTop" id="rightTop">
+      <img class="owl-bg owl-real" alt="" src="https://us.swi-prolog.org/download/logo/swipl-128.png">
+      <div class="resultlist" id="resultlist"></div>
+    </div>
+    <div class="divider-h"></div>
+    <div class="querypanel">
+      <div class="cardbar">
+        <span data-cardaction="collapse-all">Collapse all</span>
+        <span data-cardaction="expand-all">Expand all</span>
+        <span data-cardaction="stop-all">Stop all</span>
+        <span data-cardaction="clear-all">Clear</span>
+      </div>
+      <div class="qrow"><span class="prompt">?-</span><input id="queryinput" placeholder="(select a program tab to enable queries)" disabled></div>
+      <div class="solutions" id="solutions"></div>
+      <div class="toolbar">
+        <div class="menuitem" data-menu="examplesq">Examples▴
+          <div class="dropdown upward" id="examples-dd"></div>
+        </div>
+        <div class="menuitem" data-menu="historyq">History▴
+          <div class="dropdown upward" id="history-dd"></div>
+        </div>
+        <div class="menuitem" data-menu="solutionsq">Solutions▴
+          <div class="dropdown upward" id="solutions-dd">
+            <label class="ddi ddcheck"><input type="checkbox" id="opt-aggregate"> Aggregate (count all)</label>
+            <div class="ddi" data-action="opt-projection">Projection</div>
+            <div class="ddi" data-action="opt-orderby">Order by</div>
+            <label class="ddi ddcheck"><input type="checkbox" id="opt-distinct"> Distinct</label>
+            <div class="ddi" data-action="opt-limit" id="opt-limit">Limit</div>
+            <div class="ddsep"></div>
+            <label class="ddi ddcheck"><input type="checkbox" id="opt-time"> Time</label>
+            <label class="ddi ddcheck"><input type="checkbox" id="opt-debug"> Debug (trace)</label>
+          </div>
+        </div>
+        <span class="tr"><label><input type="checkbox" id="opt-table">table results</label><button class="runbtn" id="runbtn">Run!</button></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tau-prolog@0.3.4/modules/core.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tau-prolog@0.3.4/modules/lists.js"></script>
+<script>
+/* ══════════════════ Small shared utilities ══════════════════ */
+function toast(msg){
+  let t = document.getElementById('app-toast');
+  if (!t){ t = document.createElement('div'); t.id='app-toast'; t.className='toast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=> t.classList.remove('show'), 2400);
+}
+
+/* The header/tab/watermark/result-card owl icons point at the real,
+   official SWI-Prolog logo (hosted on swi-prolog.org) so the exact image
+   renders. If that can't load (offline, blocked, etc.) fall back to the
+   hand-drawn <symbol id="swish-owl"> SVG defined above. */
+function wireOwlFallback(img){
+  img.addEventListener('error', function handler(){
+    img.removeEventListener('error', handler);
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 200 200');
+    svg.setAttribute('class', img.className.replace('owl-real', '').trim());
+    if (img.width)  svg.setAttribute('width', img.width);
+    if (img.height) svg.setAttribute('height', img.height);
+    const use = document.createElementNS(svgNS, 'use');
+    use.setAttribute('href', '#swish-owl');
+    svg.appendChild(use);
+    img.replaceWith(svg);
+  }, {once:true});
+}
+document.querySelectorAll('img.owl-real').forEach(wireOwlFallback);
+
+/* ══════════════════ Generic dropdown menus (top nav + toolbar) ══════════════════ */
+document.querySelectorAll('.menuitem').forEach(mi=>{
+  mi.addEventListener('click', e=>{
+    // let clicks on checkboxes/inputs inside the dropdown behave normally,
+    // but still stop the document-level "close everything" handler from
+    // firing on the same click that opened/used the menu.
+    e.stopPropagation();
+    const wasOpen = mi.classList.contains('open');
+    document.querySelectorAll('.menuitem.open').forEach(m=> m.classList.remove('open'));
+    if (!wasOpen) mi.classList.add('open');
+  });
+});
+document.addEventListener('click', ()=> document.querySelectorAll('.menuitem.open').forEach(m=> m.classList.remove('open')));
+
+/* ══════════════════ File / Edit / Examples(nav) / Help menu actions ══════════════════ */
+const ORIGINAL_CODE = {}; // for File > Reload
+['queens','dfs'].forEach(id=> ORIGINAL_CODE[id] = document.getElementById(id+'-code').value);
+
+const REAL_HELP_URL = 'https://swish.swi-prolog.org/help/help.html';
+const REAL_TUTORIAL_URL = 'https://www.swi-prolog.org/pldoc/man?section=quickstart';
+
+const NOT_IMPLEMENTED = {
+  save: 'Save', info: 'Info & history', openrecent: 'Open recent', backends: 'Backends',
+  follow: 'Follow', togetherjs: 'TogetherJS collaboration', viewchanges: 'View changes',
+  usagestats: 'Usage statistics', hangout: 'Hangout video chat', chatfile: 'Per-file chat', logout: 'Login/logout'
+};
+
+document.querySelectorAll('[data-action]').forEach(el=>{
+  el.addEventListener('click', e=>{
+    const action = el.dataset.action;
+    if (!action) return;
+    switch(action){
+      case 'reload': {
+        if (tabType[current]==='program'){
+          document.getElementById(current+'-code').value = ORIGINAL_CODE[current] || '';
+          document.getElementById(current+'-code').dispatchEvent(new Event('input'));
+          toast('Program reloaded to its original source.');
+        } else toast('Open a Program tab first.');
+        break;
+      }
+      case 'download': {
+        if (tabType[current]==='program'){
+          const code = document.getElementById(current+'-code').value;
+          const blob = new Blob([code], {type:'text/x-prolog'});
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = current + '.pl';
+          a.click();
+          URL.revokeObjectURL(a.href);
+        } else toast('Open a Program tab first.');
+        break;
+      }
+      case 'print': window.print(); break;
+      case 'clearmsgs': solutionsEl.textContent = ''; toast('Messages cleared.'); break;
+      case 'find': {
+        const ta = activeTextarea();
+        if (!ta){ toast('Open a Program tab first.'); break; }
+        const term = prompt('Find:');
+        if (term){
+          const i = ta.value.indexOf(term);
+          if (i > -1){ ta.focus(); ta.setSelectionRange(i, i+term.length); }
+          else toast('"' + term + '" not found.');
+        }
+        break;
+      }
+      case 'findreplace': {
+        const ta = activeTextarea();
+        if (!ta){ toast('Open a Program tab first.'); break; }
+        const term = prompt('Find:');
+        if (!term) break;
+        const repl = prompt('Replace with:', '');
+        if (repl === null) break;
+        ta.value = ta.value.split(term).join(repl);
+        ta.dispatchEvent(new Event('input'));
+        toast('Replaced all occurrences of "' + term + '".');
+        break;
+      }
+      case 'jumpline': {
+        const ta = activeTextarea();
+        if (!ta){ toast('Open a Program tab first.'); break; }
+        const n = parseInt(prompt('Jump to line:'), 10);
+        if (!n) break;
+        const lines = ta.value.split('\n');
+        const idx = lines.slice(0, n-1).join('\n').length + (n>1 ? 1 : 0);
+        ta.focus();
+        ta.setSelectionRange(idx, idx + (lines[n-1] ? lines[n-1].length : 0));
+        break;
+      }
+      case 'exprograms': {
+        const btn = document.querySelector('.tab[data-tab="new"]') || document.querySelector('.tab');
+        if (btn) activateTab(btn.dataset.tab); else createNewTabTab();
+        break;
+      }
+      case 'tut-prolog': window.open(REAL_TUTORIAL_URL, '_blank', 'noopener'); break;
+      case 'tut-swish':  window.open(REAL_HELP_URL, '_blank', 'noopener'); break;
+      case 'help-about': case 'help-help': case 'help-runner': case 'help-debug':
+      case 'help-notebook': case 'help-editor': case 'help-chat': case 'help-login':
+      case 'help-limits': case 'help-caveats': case 'help-background': case 'help-privacy':
+        window.open(REAL_HELP_URL, '_blank', 'noopener');
+        break;
+      case 'opt-limit': {
+        const n = parseInt(prompt('Limit the number of solutions shown to:', '10'), 10);
+        if (n > 0){ solutionsOpts.limit = n; toast('Limit set to ' + n + ' solutions per query.'); }
+        break;
+      }
+      case 'opt-projection': toast('Projection (choosing which variables to display) isn\u2019t implemented in this lightweight clone.'); break;
+      case 'opt-orderby':    toast('Order by isn\u2019t implemented in this lightweight clone.'); break;
+      default:
+        if (NOT_IMPLEMENTED[action]) toast('"' + NOT_IMPLEMENTED[action] + '" needs the real swish.swi-prolog.org server and isn\u2019t available in this offline clone.');
+    }
+  });
+});
+
+function activeTextarea(){
+  return tabType[current]==='program' ? document.getElementById(current+'-code') : null;
+}
+
+/* "Semantic highlighting" toggle really disables/enables the colour overlay. */
+let semanticHighlightingOn = true;
+document.getElementById('pref-semhl').addEventListener('change', e=>{
+  semanticHighlightingOn = e.target.checked;
+  programTabIds().forEach(p=> syncEditor(p));
+});
+
+/* "Preserve state in browser" really persists each program's text via localStorage. */
+document.getElementById('pref-preserve').addEventListener('change', e=>{
+  if (e.target.checked){
+    try {
+      programTabIds().forEach(p=> localStorage.setItem('swish-demo-'+p, document.getElementById(p+'-code').value));
+      toast('Your edits will now be remembered in this browser.');
+    } catch(err){ toast('This browser blocked local storage, so state can\u2019t be preserved.'); e.target.checked = false; }
+  } else {
+    try { programTabIds().forEach(p=> localStorage.removeItem('swish-demo-'+p)); } catch(err){}
+    toast('No longer preserving edits in this browser.');
+  }
+});
+['pref-emacs','pref-smartbind','pref-newtab'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', ()=> toast('Saved as a preference, but this demo clone doesn\u2019t change editor behaviour for it.'));
+});
+
+/* ══════════════════ Dynamic tab system (New tab / Program, "+", close "✕") ══════════════════
+   tabType[id] is 'new' (the create-a-program/notebook screen) or 'program'
+   (a code editor + runnable query). "new","queens" and "dfs" are the three
+   tabs already in the page; "+" and the Program button create more of
+   either kind at runtime, and the "✕" on any tab closes it -- exactly like
+   the real swish.swi-prolog.org. */
+const tabType = {new:'new', queens:'program', dfs:'program'};
+const defaults = {
+  queens: 'queens(Q).',
+  dfs: 'dfs(a, Path).'
+};
+const EXAMPLE_QUERIES = {
+  queens: ['queens(Q).', 'permutation([1,2,3],P).', 'safe([1,2,3,4]).'],
+  dfs:    ['dfs(a, Path).', 'connected(a, X).', 'edge(a, b).']
+};
+let current = 'new';
+let tabSeq = 0;
+const sessions = {};
+const editors = {};
+const queryInput = document.getElementById('queryinput');
+const solutionsEl = document.getElementById('solutions');
+const runBtn = document.getElementById('runbtn');
+const resultlist = document.getElementById('resultlist');
+const queryHistory = []; // for the History▴ dropdown
+const tabbarScroll = document.querySelector('.tabbar-scroll');
+const workspaceEl = document.querySelector('.workspace');
+const rightPaneEl = document.querySelector('.pane.right');
+const addTabBtn = document.querySelector('.addtab');
+
+function programTabIds(){ return Object.keys(tabType).filter(id=> tabType[id]==='program'); }
+
+function activateTab(id){
+  document.querySelectorAll('.tab').forEach(b=> b.classList.toggle('active', b.dataset.tab===id));
+  document.querySelectorAll('.pane.left').forEach(p=>{ p.style.display = (p.id === 'left-'+id) ? 'block' : 'none'; });
+  current = id;
+  solutionsEl.textContent = '';
+  if (tabType[id] !== 'program'){
+    queryInput.disabled = true; queryInput.value=''; queryInput.placeholder='(select a program tab to enable queries)';
+  } else {
+    queryInput.disabled = false; queryInput.value = defaults[id] || ''; queryInput.placeholder='';
+    /* The pane was just switched from display:none to block. Its editor's
+       pixel height was computed by setupEditor/syncEditor using scrollHeight,
+       which reads back as 0 for anything inside a display:none ancestor --
+       so a tab opened for the first time (or restored) showed only a sliver
+       of line 1 until something else forced a reflow. Recompute it now that
+       the pane is actually visible, so one click always shows the full code. */
+    if (editors[id]) syncEditor(id);
+  }
+  renderExamplesDropdown();
+}
+
+function wireTabButton(tabBtn){
+  tabBtn.addEventListener('click', e=>{
+    if (e.target.closest('.x')){ e.stopPropagation(); closeTab(tabBtn.dataset.tab); return; }
+    activateTab(tabBtn.dataset.tab);
+  });
+}
+
+function closeTab(id){
+  const tabBtn = document.querySelector('.tab[data-tab="'+id+'"]');
+  if (!tabBtn) return;
+  const pane = document.getElementById('left-'+id);
+  const wasActive = (current === id);
+  const allTabs = Array.from(document.querySelectorAll('.tab'));
+  const idx = allTabs.indexOf(tabBtn);
+
+  tabBtn.remove();
+  if (pane) pane.remove();
+  delete tabType[id]; delete defaults[id]; delete EXAMPLE_QUERIES[id];
+  delete ORIGINAL_CODE[id]; delete editors[id]; delete sessions[id];
+  try { localStorage.removeItem('swish-demo-'+id); } catch(err){}
+
+  const remaining = Array.from(document.querySelectorAll('.tab'));
+  if (!remaining.length){ createNewTabTab(); return; }
+  if (wasActive){
+    const next = remaining[Math.min(idx, remaining.length-1)];
+    activateTab(next.dataset.tab);
+  }
+}
+
+function wireNewTabPane(pane){
+  const progBtn = pane.querySelector('[data-kind="program"]');
+  const noteBtn = pane.querySelector('[data-kind="notebook"]');
+  if (progBtn) progBtn.addEventListener('click', ()=> convertToProgramTab(pane.id.replace(/^left-/, '')));
+  if (noteBtn) noteBtn.addEventListener('click', ()=> toast('Notebook tabs need the real swish.swi-prolog.org server and aren\u2019t available in this offline clone.'));
+  pane.querySelectorAll('.chip').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      pane.querySelectorAll('.chip').forEach(c=> c.classList.remove('active'));
+      chip.classList.add('active');
+    });
+  });
+}
+
+function createNewTabTab(){
+  tabSeq++;
+  const id = 'newtab' + tabSeq;
+
+  const tabBtn = document.getElementById('tpl-tab-newtab').content.firstElementChild.cloneNode(true);
+  tabBtn.dataset.tab = id;
+  tabbarScroll.insertBefore(tabBtn, addTabBtn);
+  wireTabButton(tabBtn);
+
+  const pane = document.getElementById('tpl-pane-newtab').content.firstElementChild.cloneNode(true);
+  pane.id = 'left-' + id;
+  pane.style.display = 'none';
+  workspaceEl.insertBefore(pane, rightPaneEl);
+  wireNewTabPane(pane);
+
+  tabType[id] = 'new';
+  activateTab(id);
+  return id;
+}
+
+function convertToProgramTab(id){
+  const tabBtn = document.querySelector('.tab[data-tab="'+id+'"]');
+  const oldPane = document.getElementById('left-' + id);
+  if (!tabBtn || !oldPane) return;
+
+  const newPane = document.getElementById('tpl-pane-program').content.firstElementChild.cloneNode(true);
+  newPane.id = 'left-' + id;
+  const wrap = newPane.querySelector('.cm-wrap'); wrap.id = id + '-wrap';
+  newPane.querySelector('.cm-gutter').id = id + '-gutter';
+  newPane.querySelector('.cm-highlight').id = id + '-hl';
+  const ta = newPane.querySelector('.cm-input'); ta.id = id + '-code'; ta.value = '';
+  oldPane.replaceWith(newPane);
+
+  const newTabBtn = document.getElementById('tpl-tab-program').content.firstElementChild.cloneNode(true);
+  newTabBtn.dataset.tab = id;
+  tabBtn.replaceWith(newTabBtn);
+  wireTabButton(newTabBtn);
+  wireOwlFallback(newTabBtn.querySelector('img'));
+
+  tabType[id] = 'program';
+  defaults[id] = '';
+  EXAMPLE_QUERIES[id] = [];
+  ORIGINAL_CODE[id] = '';
+  setupEditor(id);
+  activateTab(id);
+  toast('New unsaved program created.');
+}
+
+addTabBtn.addEventListener('click', createNewTabTab);
+document.querySelectorAll('.tab').forEach(wireTabButton);
+wireNewTabPane(document.getElementById('left-new'));
+
+/* ══════════════════ Code editor: gutter + syntax colouring ══════════════════ */
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+const TOKEN_RE = /(%[^\n]*)|('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")|(\b\d+\.?\d*\b)|([_A-Z][a-zA-Z0-9_]*)|(:-|-->|\\\+|=\.\.|=<|>=|==|\\==|\\=|=|<|>|\+|-|\*|\/|\.)|([a-z][a-zA-Z0-9_]*)|([\s\S])/g;
+
+function highlightLine(line, isHeadLine){
+  let out = '', headUsed = false, m;
+  TOKEN_RE.lastIndex = 0;
+  while ((m = TOKEN_RE.exec(line))){
+    const [,comment,str,num,vr,op,atom,other] = m;
+    if (comment)      out += '<span class="cm-comment">'+escapeHtml(comment)+'</span>';
+    else if (str)     out += '<span class="cm-string">'+escapeHtml(str)+'</span>';
+    else if (num)     out += '<span class="cm-number">'+escapeHtml(num)+'</span>';
+    else if (vr)      out += '<span class="cm-var">'+escapeHtml(vr)+'</span>';
+    else if (op)      out += '<span class="cm-op">'+escapeHtml(op)+'</span>';
+    else if (atom){
+      if (isHeadLine && !headUsed){ out += '<span class="cm-head">'+escapeHtml(atom)+'</span>'; headUsed = true; }
+      else out += escapeHtml(atom);
+    }
+    else out += escapeHtml(other);
+  }
+  return out;
+}
+
+function highlightCode(code){
+  if (!semanticHighlightingOn) return escapeHtml(code);
+  return code.split('\n').map(line => highlightLine(line, /^[a-z]/.test(line))).join('\n');
+}
+
+function renderGutter(gutterEl, lineCount){
+  let s = '';
+  for (let i=1;i<=lineCount;i++) s += i + (i<lineCount ? '\n' : '');
+  gutterEl.textContent = s || '1';
+}
+
+function setupEditor(prefix){
+  const ta     = document.getElementById(prefix+'-code');
+  const hl     = document.getElementById(prefix+'-hl');
+  const gutter = document.getElementById(prefix+'-gutter');
+  const wrap   = document.getElementById(prefix+'-wrap');
+  editors[prefix] = {ta, hl, gutter, wrap};
+  ta.addEventListener('input', ()=> syncEditor(prefix));
+  ta.addEventListener('scroll', ()=>{ hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; });
+  syncEditor(prefix);
+}
+function syncEditor(prefix){
+  const {ta, hl, gutter, wrap} = editors[prefix];
+  hl.innerHTML = highlightCode(ta.value) + '\n';
+  renderGutter(gutter, ta.value.split('\n').length);
+  ta.style.height = '0px';
+  const h = ta.scrollHeight;
+  ta.style.height = h + 'px';
+  hl.style.height = h + 'px';
+  gutter.style.height = h + 'px';
+  wrap.style.height = h + 'px';
+}
+setupEditor('queens');
+setupEditor('dfs');
+
+/* ══════════════════ Examples▴ / History▴ / Solutions▴ toolbar dropdowns ══════════════════ */
+function renderExamplesDropdown(){
+  const dd = document.getElementById('examples-dd');
+  if (tabType[current] !== 'program'){
+    dd.innerHTML = '<div class="ddnote">Open a Program tab to see example queries.</div>';
+    return;
+  }
+  const list = EXAMPLE_QUERIES[current] || [];
+  dd.innerHTML = list.length
+    ? list.map(q => `<div class="ddi" data-fillquery="${escapeHtml(q)}">${escapeHtml(q)}</div>`).join('')
+    : '<div class="ddnote">No example queries saved for this program.</div>';
+}
+function renderHistoryDropdown(){
+  const dd = document.getElementById('history-dd');
+  dd.innerHTML = queryHistory.length
+    ? queryHistory.slice().reverse().map(q => `<div class="ddi" data-fillquery="${escapeHtml(q)}">${escapeHtml(q)}</div>`).join('')
+    : '<div class="ddnote">No history yet \u2014 run a query first.</div>';
+}
+renderExamplesDropdown();
+renderHistoryDropdown();
+document.getElementById('history-dd').parentElement.addEventListener('click', renderHistoryDropdown);
+
+document.addEventListener('click', e=>{
+  const fill = e.target.closest('[data-fillquery]');
+  if (fill && !queryInput.disabled) queryInput.value = fill.dataset.fillquery;
+});
+
+const solutionsOpts = {aggregate:false, distinct:false, limit:null, time:false};
+document.getElementById('opt-aggregate').addEventListener('change', e=> solutionsOpts.aggregate = e.target.checked);
+document.getElementById('opt-distinct').addEventListener('change', e=> solutionsOpts.distinct = e.target.checked);
+document.getElementById('opt-time').addEventListener('change', e=> solutionsOpts.time = e.target.checked);
+document.getElementById('opt-debug').addEventListener('change', e=>{
+  if (e.target.checked) toast('Stepped tracing isn\u2019t available in this browser-based clone (tau-prolog has no debugger hook).');
+});
+
+/* ══════════════════ Result cards (Next/10/100/1,000/Stop), stacked ══════════════════
+   Each Run creates a NEW card (prepended, newest on top) rather than
+   replacing the previous one, matching the real site. We always peek one
+   answer ahead of what's shown: if a query has no further choice points
+   (e.g. dfs.pl's cut makes it deterministic) the peek fails immediately and
+   the whole footer row is hidden -- exactly like the real site shows no
+   buttons for that case. */
+function formatAnswerLine(raw){
+  const idx = raw.indexOf(' = ');
+  if (idx > -1){
+    const varName = raw.slice(0, idx);
+    const rest = raw.slice(idx + 3).replace(/,(?=\S)/g, ', ');
+    return '<b>' + varName + '</b> = ' + rest;
+  }
+  return raw.replace(/,(?=\S)/g, ', ');
+}
+
+function createResultCard(queryText, session){
+  const card = document.createElement('div');
+  card.className = 'resultcard';
+  card.innerHTML =
+    '<div class="rc-header">' +
+      '<span class="rc-icon"><img class="owl-real" alt="" src="https://us.swi-prolog.org/download/logo/swipl-128.png"></span>' +
+      '<span class="rc-query"></span>' +
+      '<span class="rc-actions">' +
+        '<span class="rc-download" title="Download results">⬇</span>' +
+        '<span class="rc-collapse" title="Collapse">➖</span>' +
+        '<span class="rc-close" title="Close">✕</span>' +
+      '</span>' +
+    '</div>' +
+    '<div class="rc-body"></div>' +
+    '<div class="rc-footer">' +
+      '<button class="rc-next">Next</button>' +
+      '<button class="rc-10">10</button>' +
+      '<button class="rc-100">100</button>' +
+      '<button class="rc-1000">1,000</button>' +
+      '<button class="rc-stop">Stop</button>' +
+    '</div>';
+  card.querySelector('.rc-icon img').addEventListener('error', function(){ wireOwlFallback(this); });
+
+  const els = {
+    query: card.querySelector('.rc-query'),
+    body: card.querySelector('.rc-body'),
+    footer: card.querySelector('.rc-footer'),
+    next: card.querySelector('.rc-next'),
+    b10: card.querySelector('.rc-10'),
+    b100: card.querySelector('.rc-100'),
+    b1000: card.querySelector('.rc-1000'),
+    stop: card.querySelector('.rc-stop'),
+    download: card.querySelector('.rc-download'),
+    collapse: card.querySelector('.rc-collapse'),
+    close: card.querySelector('.rc-close')
+  };
+  els.query.textContent = queryText;
+
+  const run = {session, buffered:null, exhausted:false, shown:0, lastLine:null,
+               limit: solutionsOpts.limit, distinct: solutionsOpts.distinct, time: solutionsOpts.time};
+
+  function addLine(html, extra){
+    if (run.distinct && html === run.lastLine) return null; // skip consecutive duplicates
+    run.lastLine = html;
+    const div = document.createElement('div');
+    div.className = 'rc-line';
+    div.innerHTML = html + '<span class="rc-punct"></span>' + (extra || '');
+    els.body.appendChild(div);
+    els.body.scrollTop = els.body.scrollHeight;
+    run.shown++;
+    return div;
+  }
+  function updateFooter(){
+    const limited = run.limit !== null && run.shown >= run.limit;
+    els.footer.style.display = (run.exhausted || limited) ? 'none' : 'flex';
+  }
+  function peekNext(cb){
+    const t0 = performance.now ? performance.now() : Date.now();
+    run.session.answer({
+      success: a => cb(a, null, t0),
+      error:   e => cb(null, {type:'error', value:e}, t0),
+      fail:    () => cb(null, {type:'fail'}, t0),
+      limit:   () => cb(null, {type:'limit'}, t0)
+    });
+  }
+  function setTerminator(lineEl, ch){
+    if (!lineEl) return;
+    const p = lineEl.querySelector('.rc-punct');
+    if (p) p.textContent = ch;
+  }
+  function revealBuffered(onDone){
+    if (run.buffered === null){ onDone && onDone(); return; }
+    const t0 = performance.now ? performance.now() : Date.now();
+    const line = formatAnswerLine(run.session.format_answer(run.buffered));
+    const ms = (performance.now ? performance.now() : Date.now()) - t0;
+    const lineEl = addLine(line, run.time ? ('<span class="rc-time">(' + ms.toFixed(1) + ' ms)</span>') : '');
+    run.buffered = null;
+    if (run.limit !== null && run.shown >= run.limit){ setTerminator(lineEl, ';'); updateFooter(); onDone && onDone(); return; }
+    peekNext((answer, failInfo)=>{
+      if (answer !== null){
+        run.buffered = answer;
+        /* Real SWISH ends an answer with ";" whenever a choice point remains
+           -- i.e. there's another solution waiting -- and "." once the query
+           is actually exhausted (set in the else branch below). */
+        setTerminator(lineEl, ';');
+      } else {
+        run.exhausted = true;
+        setTerminator(lineEl, '.');
+        if (failInfo.type === 'error') addLine('Error: ' + run.session.format_answer(failInfo.value));
+        else if (failInfo.type === 'limit') addLine('-- resource limit exceeded --');
+      }
+      updateFooter();
+      onDone && onDone();
+    });
+  }
+  function revealN(n){
+    if (n <= 0 || run.exhausted || run.buffered === null) return;
+    if (run.limit !== null && run.shown >= run.limit) return;
+    revealBuffered(()=> revealN(n - 1));
+  }
+
+  els.next.addEventListener('click', ()=> revealN(1));
+  els.b10.addEventListener('click',  ()=> revealN(10));
+  els.b100.addEventListener('click', ()=> revealN(100));
+  els.b1000.addEventListener('click',()=> revealN(1000));
+  els.stop.addEventListener('click', ()=>{ run.exhausted = true; updateFooter(); });
+  els.close.addEventListener('click', ()=> card.remove());
+  els.collapse.addEventListener('click', ()=>{
+    els.body.classList.toggle('collapsed');
+    els.footer.classList.toggle('collapsed');
+    els.collapse.textContent = els.body.classList.contains('collapsed') ? '▢' : '➖';
+  });
+  els.download.addEventListener('click', ()=>{
+    const text = els.query.textContent + '\n' + els.body.innerText;
+    const blob = new Blob([text], {type:'text/plain'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'query-results.txt';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  card.__run = run;
+  card.__bodyEl = els.body;
+  card.__footerEl = els.footer;
+  card.__collapseEl = els.collapse;
+
+  if (solutionsOpts.aggregate){
+    /* Aggregate (count all): exhaust every solution (chained through the
+       async callback the same way revealN does) and show a single count
+       instead of listing each one. */
+    let n = 0;
+    (function countLoop(){
+      run.session.answer({
+        success: ()=>{ n++; countLoop(); },
+        error:   e=>{ addLine('Error: ' + run.session.format_answer(e)); run.exhausted = true; updateFooter(); },
+        fail:    ()=>{ addLine(n === 1 ? '1 solution.' : n + ' solutions.'); run.exhausted = true; updateFooter(); },
+        limit:   ()=>{ addLine('-- resource limit exceeded --'); run.exhausted = true; updateFooter(); }
+      });
+    })();
+  } else {
+    peekNext((answer, failInfo)=>{
+      if (answer !== null){ run.buffered = answer; revealBuffered(); }
+      else {
+        run.exhausted = true;
+        if (failInfo.type === 'fail') addLine('false.');
+        else if (failInfo.type === 'error') addLine('Error: ' + run.session.format_answer(failInfo.value));
+        else if (failInfo.type === 'limit') addLine('-- resource limit exceeded --');
+        updateFooter();
+      }
+    });
+  }
+
+  return card;
+}
+
+/* Collapse all / Expand all / Stop all / Clear -- act on every card at once */
+document.querySelectorAll('.cardbar [data-cardaction]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const cards = Array.from(document.querySelectorAll('.resultcard'));
+    switch (btn.dataset.cardaction){
+      case 'collapse-all':
+        cards.forEach(c=>{ c.__bodyEl.classList.add('collapsed'); c.__footerEl.classList.add('collapsed'); c.__collapseEl.textContent='▢'; });
+        break;
+      case 'expand-all':
+        cards.forEach(c=>{ c.__bodyEl.classList.remove('collapsed'); c.__footerEl.classList.remove('collapsed'); c.__collapseEl.textContent='➖'; });
+        break;
+      case 'stop-all':
+        cards.forEach(c=>{ c.__run.exhausted = true; c.__footerEl.style.display='none'; });
+        break;
+      case 'clear-all':
+        resultlist.innerHTML = '';
+        break;
+    }
+  });
+});
+
+runBtn.addEventListener('click', ()=>{
+  if (tabType[current] !== 'program'){ solutionsEl.textContent='No program is open. Open a Program tab first.'; return; }
+  solutionsEl.textContent = '';
+
+  let code = document.getElementById(current+'-code').value;
+  const query = queryInput.value;
+
+  /* Real SWI-Prolog autoloads library(lists) (member/2, append/3, etc.);
+     tau-prolog does not, so make sure it's always available -- matching
+     the real site's behaviour even for programs that forgot the directive. */
+  if (!/use_module\(\s*library\(\s*lists\s*\)\s*\)/.test(code)){
+    code = ':- use_module(library(lists)).\n' + code;
+  }
+
+  const session = pl.create(2000000);
+  sessions[current] = session;
+  session.consult(code, {
+    success: function(){
+      session.query(query, {
+        success: function(){
+          const card = createResultCard(query, session);
+          resultlist.insertBefore(card, resultlist.firstChild);
+          if (!queryHistory.includes(query)) queryHistory.push(query);
+          renderHistoryDropdown();
+        },
+        error: function(err){ solutionsEl.textContent = 'Syntax error:\n' + session.format_answer(err); }
+      });
+    },
+    error: function(err){ solutionsEl.textContent = 'Error consulting program:\n' + session.format_answer(err); }
+  });
+});
+
+/* ══════════════════ Guided intro: double-click/double-tap reveals the two demo programs ══════════════════
+   The homepage starts clean -- only the "New tab" tab shows, both pre-written
+   demo programs (8-Queens, DFS) stay hidden. Two quick clicks/taps anywhere on
+   the page (outside real controls) reveal 8-Queens first; once that program
+   has actually been run, two more quick clicks/taps reveal the DFS tab with
+   its example query already filled in. Timed manually off "click" instead of
+   relying on the browser's native "dblclick": on touch devices a double tap is
+   often consumed by a zoom gesture before a dblclick event ever fires. */
+let introStep = 0; // 0 = nothing revealed yet, 1 = Queens tab revealed, 2 = DFS tab revealed
+let lastTapTime = 0;
+const DOUBLE_TAP_MS = 500;
+document.addEventListener('click', e=>{
+  if (e.target.closest('input,textarea,button,select,.menuitem,.tab,a')){ lastTapTime = 0; return; }
+  const now = Date.now();
+  const isDoubleTap = (now - lastTapTime) < DOUBLE_TAP_MS;
+  lastTapTime = isDoubleTap ? 0 : now;
+  if (!isDoubleTap) return;
+
+  if (introStep === 0){
+    const tab = document.querySelector('.tab[data-tab="queens"]');
+    if (!tab) return;
+    tab.style.display = '';
+    activateTab('queens');
+    introStep = 1;
+  } else if (introStep === 1 && sessions.queens){
+    const tab = document.querySelector('.tab[data-tab="dfs"]');
+    if (!tab) return;
+    tab.style.display = '';
+    activateTab('dfs');
+    introStep = 2;
+  }
+});
+</script>
+</body>
+</html>
